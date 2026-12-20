@@ -7,11 +7,13 @@ import json
 import os
 
 from wanda_agent.rag.ingestion import ingest_pdf
+from wanda_agent.rag.ingestion import (
+    ingest_pdf,
+    delete_document_from_vector_db
+)
 
 
-# ==================================
-# 1. Initialize FastAPI
-# ==================================
+
 
 app = FastAPI(
     title="Wanda API",
@@ -20,9 +22,6 @@ app = FastAPI(
 )
 
 
-# ==================================
-# 2. Configure directories
-# ==================================
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -35,16 +34,11 @@ REGISTRY_FILE = DATA_DIR / "documents.json"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
-# ==================================
-# 3. Configuration
-# ==================================
 
 MAX_FILE_SIZE = 20 * 1024 * 1024
 
 
-# ==================================
-# 4. Registry functions
-# ==================================
+
 
 def load_registry():
 
@@ -74,9 +68,7 @@ def add_document(document):
     save_registry(registry)
 
 
-# ==================================
-# 5. Health check
-# ==================================
+
 
 @app.get("/")
 def home():
@@ -86,9 +78,7 @@ def home():
     }
 
 
-# ==================================
-# 6. Upload document
-# ==================================
+
 
 @app.post("/documents/upload")
 async def upload_document(file: UploadFile = File(...)):
@@ -160,9 +150,6 @@ async def upload_document(file: UploadFile = File(...)):
         )
 
 
-# ==================================
-# 7. List all documents
-# ==================================
 
 @app.get("/documents")
 def list_documents():
@@ -177,9 +164,6 @@ def list_documents():
     }
 
 
-# ==================================
-# 8. Get a specific document
-# ==================================
 
 @app.get("/documents/{document_id}")
 def get_document(document_id: str):
@@ -195,3 +179,76 @@ def get_document(document_id: str):
         status_code=404,
         detail="Document not found."
     )
+
+
+@app.delete("/documents/{document_id}")
+def delete_document(document_id: str):
+
+    registry = load_registry()
+
+    # Find the document
+    document = next(
+        (
+            item for item in registry["documents"]
+            if item["document_id"] == document_id
+        ),
+        None
+    )
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    stored_filename = document["stored_filename"]
+
+    file_path = UPLOAD_DIR / stored_filename
+
+    # Step 1: Delete vectors from ChromaDB
+    try:
+
+        delete_document_from_vector_db(stored_filename)
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Vector deletion failed: {str(e)}"
+        )
+
+    # Step 2: Delete original PDF
+    try:
+
+        if file_path.exists():
+            file_path.unlink()
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"PDF deletion failed: {str(e)}"
+        )
+
+    # Step 3: Remove registry entry
+    registry["documents"] = [
+        item for item in registry["documents"]
+        if item["document_id"] != document_id
+    ]
+
+    try:
+
+        save_registry(registry)
+
+    except Exception as e:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Registry update failed: {str(e)}"
+        )
+
+    return {
+        "success": True,
+        "message": "Document and associated vectors deleted.",
+        "document_id": document_id
+    }

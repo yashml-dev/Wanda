@@ -103,9 +103,25 @@ def ingest_pdf(pdf_path: str):
             metadatas=metadatas[start:end]
         )
 
+    
+
     return {
         "filename": filename,
         "pages": page_count,
         "chunks": len(documents),
         "status": "success"
+    }
+
+
+def delete_document_from_vector_db(filename: str):
+
+    collection.delete(
+        where={
+            "source": filename
+        }
+    )
+
+    return {
+        "success": True,
+        "message": f"Vectors for {filename} deleted."
     }

@@ -4,21 +4,17 @@ from wanda_agent.rag.retriver import retrieve_documents
 
 def search_uploaded_documents(query: str) -> dict:
     """
-    Search the user's uploaded PDF documents.
-
-    Args:
-        query: The question to search for in uploaded documents.
-
-    Returns:
-        Relevant document passages with source filenames and page numbers.
+    Search uploaded PDF documents for relevant passages.
     """
 
-    results = retrieve_documents(query, top_k=4)
+    results = retrieve_documents(query, top_k=4, min_similarity=0.5)
 
     if not results:
         return {
             "found": False,
-            "message": "No relevant information found."
+            "message": ("No sufficient relevant passages were found"
+                        "in the uploaded documents."),
+            "results": []
         }
 
     context = []
@@ -27,10 +23,12 @@ def search_uploaded_documents(query: str) -> dict:
         context.append({
             "content": item["content"],
             "source": item["source"],
-            "page": item["page"]
+            "page": item["page"],
+            "similarity" : item["similarity"]
         })
 
     return {
         "found": True,
+        "total_results": len(context),
         "results": context
     }
